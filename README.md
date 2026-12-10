@@ -29,7 +29,7 @@ released dependency to your Maven project:
     <dependency>
         <groupId>com.github.silverspy</groupId>
         <artifactId>owl2vowl-core</artifactId>
-        <version>1.1.0</version>
+        <version>1.1.1</version>
     </dependency>
 </dependencies>
 ```
@@ -43,6 +43,12 @@ String json = new Owl2Vowl(ontology).getJsonAsString();
 The original Java package is kept for compatibility. The JAR is a normal Maven
 library: its dependencies are described by its POM, not bundled inside it.
 Use released versions rather than a moving branch.
+
+Conversion includes the supplied ontology and its imports. When processing
+untrusted documents, load them with your application's import and resource
+policy before passing the resulting `OWLOntology` to the converter. The IRI,
+string and stream constructors delegate loading and import resolution to OWLAPI.
+Treat ontology labels, descriptions and URLs as user input in any HTML viewer.
 
 ## Build and validate
 
@@ -83,9 +89,8 @@ stack removes the obsolete libraries associated with these critical advisories:
   arbitrary code execution
   ([CVE-2015-7501](https://github.com/advisories/GHSA-fjq5-5j5f-mvxh)).
 
-The remaining runtime dependencies are updated and checked, including transitive
-dependencies. Trivy and OSV reported no known Java vulnerabilities for release
-1.1.0 and its resolved dependency graph at the scanned versions. The
-[release](https://github.com/GillesLabrouse/owl2vowl-core/releases/tag/1.1.0) includes
-the security reports, source artifacts and checksums. See [SECURITY.md](SECURITY.md)
-for vulnerability reporting.
+Version 1.1.1 updates Guava to 33.7.2-jre for
+[CVE-2026-102554](https://github.com/advisories/GHSA-xxph-c9ww-hj94).
+WIDOCO builds that manage Guava independently must update their managed version too.
+The [release](https://github.com/GillesLabrouse/owl2vowl-core/releases/tag/1.1.1)
+includes the audit reports, sources and checksums.

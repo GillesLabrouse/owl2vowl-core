@@ -1,7 +1,10 @@
 package it.gov.innovazione.owl2vowl.converter;
 
 
-import org.apache.commons.io.IOUtils;
+import org.apache.commons.io.ByteOrderMark;
+import org.apache.commons.io.input.BOMInputStream;
+import org.apache.commons.io.input.CloseShieldInputStream;
+import org.apache.commons.io.input.ReaderInputStream;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.semanticweb.owlapi.model.MissingImportHandlingStrategy;
@@ -11,9 +14,10 @@ import java.util.Collection;
 import java.util.Collections;
 import org.semanticweb.owlapi.apibinding.OWLManager;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 
 /**
  *
@@ -38,6 +42,23 @@ public class InputStreamConverter extends AbstractConverter {
 		depdencyOntologies = Collections.unmodifiableCollection(necessaryExternals);
 	}
 
+	// OWLAPI 5 reads text streams as UTF-8. Preserve binary formats and only
+	// transcode text explicitly marked with a UTF-16 or UTF-32 byte order mark.
+	private InputStream documentStream(InputStream input) throws OWLOntologyCreationException {
+		try {
+			BOMInputStream stream = BOMInputStream.builder().setInputStream(CloseShieldInputStream.wrap(input))
+					.setByteOrderMarks(ByteOrderMark.UTF_32BE, ByteOrderMark.UTF_32LE,
+							ByteOrderMark.UTF_16BE, ByteOrderMark.UTF_16LE).get();
+			String charset = stream.getBOMCharsetName();
+			if (charset == null) {
+				return stream;
+			}
+			return ReaderInputStream.builder().setReader(new InputStreamReader(stream, charset))
+					.setCharset(StandardCharsets.UTF_8).get();
+		} catch (IOException e) {
+			throw new OWLOntologyCreationException(e);
+		}
+	}
 	
 	@Override
 	protected void loadOntology() throws OWLOntologyCreationException {
@@ -45,41 +66,30 @@ public class InputStreamConverter extends AbstractConverter {
 		this.setOntologyHasMissingImports(false);
 		manager = OWLManager.createOWLOntologyManager();
 
-		for (InputStream depdencyOntology : depdencyOntologies) {
-			manager.loadOntologyFromOntologyDocument(depdencyOntology);
+		for (InputStream dependency : depdencyOntologies) {
+			manager.loadOntologyFromOntologyDocument(documentStream(dependency));
 		}
-		String CharEncoding="UTF-8";
-		String copiedOntologyContent="";
-		try {
-			copiedOntologyContent = IOUtils.toString(mainOntology, CharEncoding);
-		} catch (IOException e1) {
-			e1.printStackTrace();
-			
-		}
-		// need a workaround with copied string since the input stream is flushed on reading ... 
 		try {
 			this.addLoadingInfo("* Parsing ontology with OWL API ");
 			this.setCurrentlyLoadingFlag("* Parsing ontology with OWL API ",true);
-			InputStream copyOfInputBuffer = new ByteArrayInputStream(copiedOntologyContent.getBytes(CharEncoding));
 			missingListener=new OWLAPI_MissingImportsListener(this);
 			manager.addMissingImportListener(missingListener);
 			manager.getOntologyConfigurator().setMissingImportHandlingStrategy(MissingImportHandlingStrategy.SILENT);
-			ontology = manager.loadOntologyFromOntologyDocument(copyOfInputBuffer);
+			ontology = manager.loadOntologyFromOntologyDocument(documentStream(mainOntology));
 			this.addLoadingInfoToParentLine("... done " );
 			this.setCurrentlyLoadingFlag(false);
 			
 			if (this.ontologyHasMissingImports()==true) {
 				this.addLoadingInfoToLine("* Parsing ontology with OWL API ","<span style='color:yellow;'>(with warnings)</span>" );
 			}
-			copyOfInputBuffer=null;
-		} catch (Exception e ) {
+		} catch (OWLOntologyCreationException | RuntimeException e) {
 			this.setCurrentlyLoadingFlag(false);
 			this.addLoadingInfoToLine("* Parsing ontology with OWL API ","... <span style='color:red;'>failed</span>" );
 			this.addLoadingInfo("\n <span style='color:red;'>Loading process failed:</span> \n"+msgForWebVOWL(e.getMessage()));
+			throw e;
 		}
 		
 		loadedOntologyPath = "file upload";
-		copiedOntologyContent="";
 		String logOntoName;
 		if (!ontology.isAnonymous()) {
 			logOntoName = ontology.getOntologyID().getOntologyIRI().get().toString();

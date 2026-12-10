@@ -18,10 +18,9 @@ public class OWLAPI_MissingImportsListener implements MissingImportListener {
 	@Override
 	public void importMissing(MissingImportEvent event) {
 		String missingName = event.getImportedOntologyURI().toString();
-		currentConverter.addLoadingInfo(
-				"\n >> <span style='color:yellow;'>Failed to import ontology :</span> <a target=\"_blank\" href="
-						+ missingName + ">" + missingName + "</a>");
-		missingImportsMap.put(event.getImportedOntologyURI().toString(), false);
+		currentConverter.addLoadingInfo("\n >> <span style='color:yellow;'>Failed to import ontology:</span> "
+				+ currentConverter.msgForWebVOWL(missingName));
+		missingImportsMap.put(missingName, false);
 		currentConverter.setOntologyHasMissingImports(true);
 	}
 

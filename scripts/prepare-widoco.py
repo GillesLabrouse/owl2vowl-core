@@ -11,12 +11,12 @@ text, count = re.subn(r"(<artifactId>owl2vowl-core</artifactId>\s*<version>)[^<]
 if count != 1:
     raise ValueError("Expected exactly one WIDOCO converter dependency")
 if len(sys.argv) > 2:
-    # Optional, independent WIDOCO security variant; never a converter dependency.
-    jsoup = sys.argv[2]
-    text, count = re.subn(r"(<artifactId>jsoup</artifactId>\s*<version>)[^<]+(</version>)",
-                         lambda match: match[1] + jsoup + match[2], text)
+    # WIDOCO manages Guava independently and overrides the converter's version.
+    guava = sys.argv[2]
+    text, count = re.subn(r"(<artifactId>guava</artifactId>\s*<version>)[^<]+(</version>)",
+                         lambda match: match[1] + guava + match[2], text)
     if count != 1:
-        raise ValueError("Expected exactly one WIDOCO jsoup dependency")
-    print(f"Applying the separate WIDOCO jsoup {jsoup} security update")
+        raise ValueError("Expected exactly one WIDOCO Guava version")
+    print(f"Testing WIDOCO with its Guava override set to {guava}")
 target.write_text(text, encoding="utf-8")
 print(f"Testing WIDOCO with owl2vowl-core {version}")

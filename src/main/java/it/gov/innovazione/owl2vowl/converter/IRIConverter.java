@@ -64,11 +64,12 @@ public class IRIConverter extends AbstractConverter {
 				this.addLoadingInfoToLine("* Parsing ontology with OWL API ","<span style='color:yellow;'>(with warnings)</span>" );
 			}
 		
-		} catch (Exception e ) {
+		} catch (OWLOntologyCreationException | RuntimeException e) {
 			this.addLoadingInfoToLine("* Parsing ontology with OWL API ","... <span style='color:red;'>failed</span>" );
 			this.setCurrentlyLoadingFlag(false);
 			this.addLoadingInfo("\n <span style='color:red;'>Loading process failed:</span> \n"+msgForWebVOWL(e.getMessage()));
 			logger.info(this.getLoadingInfoString());
+			throw e;
 		}
 		
 		loadedOntologyPath = mainOntology.toString();
