@@ -4,6 +4,8 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: '17 6 * * 1'
 
 permissions:
   contents: read
@@ -21,7 +23,16 @@ jobs:
           distribution: temurin
           java-version: ${{ matrix.java }}
           cache: maven
-      - run: ./mvnw --batch-mode clean verify
+      - run: ./mvnw --batch-mode clean verify -DfailIfNoTests=true
+      - name: Record test results
+        if: ${{ !cancelled() }}
+        run: python scripts/summarize-tests.py target/surefire-reports >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: ${{ !cancelled() }}
+        with:
+          name: junit-java-${{ matrix.java }}
+          path: target/surefire-reports/TEST-*.xml
+          if-no-files-found: error
 
   security:
     runs-on: ubuntu-latest
@@ -32,16 +43,20 @@ jobs:
           distribution: temurin
           java-version: '11'
           cache: maven
+          # The audit needs Maven plugins outside the unit-test build.
+          cache-dependency-path: |
+            pom.xml
+            .github/workflows/ci.yml
       - name: Build and resolve the standalone dependency graph
         run: ./mvnw --batch-mode clean install org.apache.maven.plugins:maven-dependency-plugin:3.8.1:tree -DoutputFile=dependency-tree.txt
       - name: Audit dependencies and actual library contents
+        id: inventory
         run: |
           mkdir -p target/security
           library_jar="$(find target -maxdepth 1 -name 'owl2vowl-core-*.jar' ! -name '*-sources.jar')"
           test -f "$library_jar"
           echo "LIBRARY_JAR=$library_jar" >> "$GITHUB_ENV"
           node scripts/security/tree-inventory.mjs dependency-tree.txt target/security/dependencies.json
-          node scripts/security/scan-osv.mjs target/security/dependencies.json target/security/osv.json --fail-on-vulnerability
           python scripts/security/jar-inventory.py "$library_jar" target/security/jar.json --assert-clean
       - name: Install checksum-verified Trivy 0.77.0
         run: |
@@ -59,7 +74,16 @@ jobs:
           .trivy-tools/trivy --cache-dir .trivy-cache --version > target/security/trivy-version.txt
           sha256sum "$LIBRARY_JAR" "${LIBRARY_JAR%.jar}-sources.jar" pom.xml > target/security/sha256.txt
           node scripts/security/check-trivy-coverage.mjs target/security/dependencies.json target/security/trivy-source.json
-          node scripts/security/summarize-trivy.mjs target/security/trivy-summary.json target/security/trivy-source.json target/security/trivy-jar.json
+      - name: Scan and verify every runtime JAR
+        run: |
+          ./mvnw --batch-mode org.apache.maven.plugins:maven-dependency-plugin:3.8.1:copy-dependencies -DincludeScope=runtime -Dmdep.useRepositoryLayout=true -DoutputDirectory=target/audit-runtime
+          cp "$LIBRARY_JAR" target/audit-runtime/
+          .trivy-tools/trivy rootfs --cache-dir .trivy-cache --scanners vuln --detection-priority comprehensive --ignorefile target/security/empty.trivyignore --list-all-pkgs --no-progress --timeout 15m --format json --output target/security/trivy-runtime.json target/audit-runtime
+          python scripts/security/check-runtime-jars.py target/audit-runtime target/security
+          node scripts/security/summarize-trivy.mjs target/security/trivy-summary.json target/security/trivy-source.json target/security/trivy-jar.json target/security/trivy-runtime.json
+      - name: Check resolved dependency versions with OSV
+        if: ${{ !cancelled() && steps.inventory.outcome == 'success' }}
+        run: node scripts/security/scan-osv.mjs target/security/dependencies.json target/security/osv.json --fail-on-vulnerability
       - name: Preserve release candidates and audit reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
