@@ -9,10 +9,12 @@ const {chromium} = require('playwright');
 (async () => {
   const [assets, fixtures, output] = process.argv.slice(2);
   assert(assets && fixtures && output, 'Usage: node scripts/browser-compatibility.cjs ASSETS FIXTURES REPORT');
+  const files = fs.readdirSync(fixtures).filter(f => f.endsWith('.json')).sort();
+  assert(files.length > 0, 'No JSON fixtures found');
   const browser = await chromium.launch({channel: process.env.PLAYWRIGHT_CHANNEL, headless: true});
   const results = [];
   try {
-    for (const file of fs.readdirSync(fixtures).filter(f => f.endsWith('.json')).sort()) {
+    for (const file of files) {
       const json = JSON.parse(fs.readFileSync(path.join(fixtures, file), 'utf8'));
       const page = await browser.newPage({viewport: {width: 1400, height: 1000}});
       const errors = [];

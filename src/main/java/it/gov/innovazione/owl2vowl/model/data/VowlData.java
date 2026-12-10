@@ -16,6 +16,7 @@ import it.gov.innovazione.owl2vowl.model.ontology.OntologyInformation;
 import it.gov.innovazione.owl2vowl.model.ontology.OntologyMetric;
 
 import org.semanticweb.owlapi.model.IRI;
+import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLOntologyManager;
 
 import java.util.*;
@@ -28,6 +29,7 @@ public class VowlData {
 	private final VowlLiteral genericLiteral;
 	// Not sure if context information should be stored here
 	protected OWLOntologyManager owlManager;
+	private Set<OWLOntology> importsClosure = Collections.emptySet();
 	private Map<AbstractEntity, String> entityToId = new HashMap<>();
 	private HashMap<IRI, AbstractEntity> entityMap = new HashMap<>();
 	private Map<IRI, AbstractClass> classMap = new AllEntityMap<>(entityMap);
@@ -55,6 +57,16 @@ public class VowlData {
 		thingProvider = new VowlThingProvider(this, searcher, generator);
 		genericLiteral = new VowlLiteral(IRI.create(VowlLiteral.LITERAL_IRI));
 		addDatatype(genericLiteral);
+	}
+
+	public VowlData(OWLOntology ontology) {
+		this();
+		owlManager = ontology.getOWLOntologyManager();
+		importsClosure = Collections.unmodifiableSet(ontology.getImportsClosure());
+	}
+
+	public Set<OWLOntology> getImportsClosure() {
+		return importsClosure;
 	}
 
 	public void destructore() {
@@ -96,6 +108,7 @@ public class VowlData {
 		baseIris.clear();
 		
 		owlManager			= null;
+		importsClosure = Collections.emptySet();
 		entityToId			= null;
 		entityMap			= null;
 		classMap 			= null;

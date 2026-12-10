@@ -2,7 +2,7 @@ package it.gov.innovazione.owl2vowl;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
-import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 
 import org.semanticweb.owlapi.model.IRI;
@@ -18,6 +18,8 @@ import it.gov.innovazione.owl2vowl.export.types.BackupExporter;
  */
 public class Owl2Vowl {
 	protected Converter converter;
+	private String convertedJson;
+	private IllegalStateException conversionFailure;
 
 	public Owl2Vowl(OWLOntology ontology) {
 		converter = new OntologyConverter(ontology);
@@ -43,7 +45,7 @@ public class Owl2Vowl {
 		converter.clearLoadingMsg();
 	}
 	public Owl2Vowl(String ontologyAsString) {
-		InputStream ontologyStream = new ByteArrayInputStream(ontologyAsString.getBytes(Charset.defaultCharset()));
+		InputStream ontologyStream = new ByteArrayInputStream(ontologyAsString.getBytes(StandardCharsets.UTF_8));
 		converter = new InputStreamConverter(ontologyStream);
 		converter.clearLoadingMsg();
 	}
@@ -68,16 +70,24 @@ public class Owl2Vowl {
 	 *
 	 * @return The webvowl compatible json format.
 	 */
-	public String getJsonAsString() {
+	public synchronized String getJsonAsString() {
+		if (convertedJson != null) {
+			return convertedJson;
+		}
+		if (conversionFailure != null) {
+			throw conversionFailure;
+		}
 		BackupExporter exporter = new BackupExporter();
 
 		try {
 			converter.export(exporter);
 		} catch (Exception e) {
-			throw new IllegalStateException(e);
+			conversionFailure = new IllegalStateException("Could not export ontology", e);
+			throw conversionFailure;
 		}
 
-		return exporter.getConvertedJson();
+		convertedJson = exporter.getConvertedJson();
+		return convertedJson;
 	}
 
 }

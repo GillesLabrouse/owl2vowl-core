@@ -4,7 +4,7 @@ Report vulnerabilities through GitHub's private vulnerability reporting for
 this repository when available. Otherwise open an issue without exploit details
 or sensitive ontology data so that a private reporting channel can be arranged.
 
-The maintained line is 1.0.x. CI scans resolved dependencies with OSV and Trivy
+The maintained line is 1.1.x. CI scans resolved dependencies with OSV and Trivy
 without suppressions. Consumers must scan their final packaged application too;
 these checks cannot guarantee the absence of unknown vulnerabilities.
 

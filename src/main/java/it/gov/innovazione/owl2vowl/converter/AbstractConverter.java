@@ -48,9 +48,7 @@ import org.semanticweb.owlapi.util.OWLOntologyWalker;
 
 import java.util.Collection;
 import java.util.Set;
-import java.util.Map;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 /**
  * Abstract converter which processes the most part of the converting. The sub
@@ -61,7 +59,7 @@ public abstract class AbstractConverter implements Converter {
 
 	private static final Logger logger = LogManager.getLogger(AbstractConverter.class);
 
-	protected final JsonGenerator jsonGenerator = new JsonGenerator();
+	protected JsonGenerator jsonGenerator = new JsonGenerator();
 	protected String loadedOntologyPath;
 	protected String loadingInfoString = "";
 	protected boolean missingImports = false;
@@ -80,12 +78,14 @@ public abstract class AbstractConverter implements Converter {
 	}
 
 	public void releaseMemory() {
-		manager.removeMissingImportListener(missingListener);
-		if (ownsOntology) {
+		if (manager != null && missingListener != null) {
+			manager.removeMissingImportListener(missingListener);
+		}
+		if (ownsOntology && manager != null && ontology != null) {
 			manager.removeOntology(ontology);
 		}
-		vowlData.destructore();
 		vowlData = null;
+		jsonGenerator = new JsonGenerator();
 		missingListener = null;
 		manager = null;
 		ontology = null;
@@ -105,11 +105,8 @@ public abstract class AbstractConverter implements Converter {
 		loadingInfoString = "";
 	}
 
-	public String msgForWebVOWL(String stackTrace) {
-		// converts the < and > tags to html string so no html injection is created
-		String s1 = stackTrace.replaceAll("<", "&lt;");
-		String s2 = s1.replaceAll(">", "&gt;");
-		return s2;
+	public String msgForWebVOWL(String text) {
+		return text == null ? "" : text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
 	}
 
 	public boolean ontologyHasMissingImports() {
@@ -167,7 +164,7 @@ public abstract class AbstractConverter implements Converter {
 	protected abstract void loadOntology() throws OWLOntologyCreationException;
 
 	private void preParsing(OWLOntology ontology, VowlData vowlData, OWLOntologyManager manager) {
-		OWLOntologyWalker walker = new OWLOntologyWalker(ontology.importsClosure().collect(Collectors.toSet()));
+		OWLOntologyWalker walker = new OWLOntologyWalker(vowlData.getImportsClosure());
 		EntityCreationVisitor ecv = new EntityCreationVisitor(vowlData);
 		// this is a set of annotation assertions;
 		Set<OWLAnnotationAssertionAxiom> ax = ontology.axioms(AxiomType.ANNOTATION_ASSERTION, Imports.INCLUDED).collect(Collectors.toSet());
@@ -215,13 +212,7 @@ public abstract class AbstractConverter implements Converter {
 			}
 		}
 
-		try {
-			walker.walkStructure(ecv);
-			logger.info("WalkStructure Success!");
-		} catch (Exception e) {
-			logger.info("@WORKAROUND WalkStructure Failed!");
-			logger.info("Exception: " + e);
-		}
+		walker.walkStructure(ecv);
 		// vowlData.showBaseConstructorAnnotations();
 
 		new OntologyInformationParser(vowlData, ontology).execute();
@@ -239,7 +230,7 @@ public abstract class AbstractConverter implements Converter {
 
 	private void processIndividuals(OWLOntology ontology, VowlData vowlData, OWLOntologyManager manager) {
 		ontology.classesInSignature(Imports.INCLUDED).collect(Collectors.toSet()).forEach(owlClass -> {
-			for (OWLOntology owlOntology : manager.ontologies().collect(Collectors.toSet())) {
+			for (OWLOntology owlOntology : vowlData.getImportsClosure()) {
 				try {
 					EntitySearcher.getIndividuals(owlClass, owlOntology).forEach(owlIndividual -> owlIndividual
 							.accept(new IndividualsVisitor(vowlData, owlIndividual, owlClass, manager)));
@@ -357,22 +348,14 @@ public abstract class AbstractConverter implements Converter {
 				ontology.getOntologyID().getOntologyIRI().orElse(IRI.create(loadedOntologyPath)), vowlData)));
 		new BaseIriCollector(vowlData).execute();
 
-		PrefixDocumentFormat pm = (PrefixDocumentFormat) manager.getOntologyFormat(ontology);
-		Map<String, String> prefixName2PrefixMap = pm.getPrefixName2PrefixMap();
-		// adding prefix list to that thing;
-		for (Map.Entry<String, String> entry : prefixName2PrefixMap.entrySet()) {
-			vowlData.addPrefix(entry.getKey(), entry.getValue());
-		}
+		copyPrefixes(loadedOntology);
+		loadedOntology.imports().forEach(this::copyPrefixes);
+	}
 
-		// get the importedOntologies;
-		Stream<OWLOntology> imported = ontology.imports();
-		for (OWLOntology importedOntology : imported.collect(Collectors.toSet())) {
-			PrefixDocumentFormat i_pm = (PrefixDocumentFormat) manager.getOntologyFormat(importedOntology);
-			Map<String, String> i_prefixName2PrefixMap = i_pm.getPrefixName2PrefixMap();
-			// adding prefix list to that thing;
-			for (Map.Entry<String, String> entry : i_prefixName2PrefixMap.entrySet()) {
-				vowlData.addPrefix(entry.getKey(), entry.getValue());
-			}
+	private void copyPrefixes(OWLOntology source) {
+		var format = manager.getOntologyFormat(source);
+		if (format instanceof PrefixDocumentFormat) {
+			((PrefixDocumentFormat) format).getPrefixName2PrefixMap().forEach(vowlData::addPrefix);
 		}
 	}
 
@@ -398,8 +381,7 @@ public abstract class AbstractConverter implements Converter {
 					+ new java.text.SimpleDateFormat("HH:mm:ss").format(java.util.Calendar.getInstance().getTime()));
 			preLoadOntology();
 		}
-		vowlData = new VowlData();
-		vowlData.setOwlManager(manager);
+		vowlData = new VowlData(ontology);
 		// Idea: the parsing could be automated via class annotation (@PreParsing, @Parsing, @PostParsing)
 
 		this.addLoadingInfo("* Generating ontology graph ");
@@ -427,6 +409,8 @@ public abstract class AbstractConverter implements Converter {
 			this.addLoadingInfoToParentLine("\n  <span style='color:red;'>Error :</span>\n");
 			this.addLoadingInfoToParentLine(msgForWebVOWL(e.getMessage()));
 			this.setCurrentlyLoadingFlag(false);
+			vowlData = null;
+			throw new IllegalStateException("Could not convert ontology", e);
 		}
 	}
 
@@ -444,11 +428,14 @@ public abstract class AbstractConverter implements Converter {
 	 * @throws Exception Any exception during json generation.
 	 */
 	public void export(Exporter exporter) throws Exception {
-		if (vowlData == null) {
-			convert();
+		try {
+			if (vowlData == null) {
+				convert();
+			}
+			jsonGenerator.execute(vowlData);
+			jsonGenerator.export(exporter);
+		} finally {
+			releaseMemory();
 		}
-		jsonGenerator.execute(vowlData);
-		jsonGenerator.export(exporter);
-		releaseMemory();
 	}
 }
