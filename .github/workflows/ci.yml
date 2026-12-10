@@ -43,6 +43,10 @@ jobs:
           distribution: temurin
           java-version: '11'
           cache: maven
+          # The audit needs Maven plugins outside the unit-test build.
+          cache-dependency-path: |
+            pom.xml
+            .github/workflows/ci.yml
       - name: Build and resolve the standalone dependency graph
         run: ./mvnw --batch-mode clean install org.apache.maven.plugins:maven-dependency-plugin:3.8.1:tree -DoutputFile=dependency-tree.txt
       - name: Audit dependencies and actual library contents
